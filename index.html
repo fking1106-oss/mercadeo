@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coffee Insight Hub - Dashboard Profesional</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/3.5.17/d3.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/1.6.9/topojson.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/datamaps/0.5.9/datamaps.world.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+        
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background-color: #020617; 
+            color: #f8fafc;
+            /* Se permite el scroll si el contenido es muy alto */
+            overflow-y: auto; 
+            min-height: 100vh;
+        }
+
+        /* Estilización de la barra de scroll */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+
+        .map-wrapper {
+            position: relative;
+            width: 100%;
+            height: 500px; /* Altura fija para el mapa */
+            overflow: hidden;
+            border-radius: 2rem;
+        }
+
+        #container {
+            width: 100%;
+            height: 100%;
+            transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-origin: center center;
+        }
+
+        .active-year { 
+            background-color: #92400e !important; 
+            color: white !important; 
+            border-color: #f59e0b !important;
+            box-shadow: 0 0 20px rgba(245, 158, 11, 0.4);
+        }
+
+        .glass-card {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            transition: all 0.3s ease;
+        }
+
+        .glass-card:hover {
+            border-color: rgba(255, 255, 255, 0.1);
+            box-shadow: 0 10px 30px -10px rgba(0,0,0,0.5);
+        }
+
+        #country-overlay {
+            pointer-events: none;
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            opacity: 0;
+            transform: translateY(20px) scale(0.95);
+            z-index: 100;
+        }
+
+        #country-overlay.visible {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            pointer-events: all;
+        }
+
+        .ranking-item {
+            transition: all 0.2s ease;
+        }
+
+        .ranking-item:hover {
+            transform: translateX(5px);
+            background: rgba(255, 255, 255, 0.08) !important;
+        }
+
+        @media (max-width: 1024px) {
+            body { overflow-y: auto; }
+            .sidebar-container { height: auto !important; }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-[1600px] mx-auto">
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row justify-between items-center mb-8 gap-6">
+            <div>
+                <h1 class="text-4xl font-black text-white italic tracking-tighter">COFFEE INSIGHT <span class="text-amber-500 underline decoration-amber-500/30">HUB</span></h1>
+                <p class="text-slate-500 text-xs font-bold uppercase tracking-[0.3em] mt-1">Producción Global y Comportamiento del Consumidor</p>
+            </div>
+            
+            <div class="flex flex-wrap justify-center gap-2 bg-slate-900/80 p-1.5 rounded-2xl border border-slate-700/50 shadow-2xl">
+                <button onclick="changeYear('2021/22')" class="year-btn px-5 py-2.5 rounded-xl text-xs font-black transition-all border border-transparent" id="btn-2021/22">21/22</button>
+                <button onclick="changeYear('2022/23')" class="year-btn px-5 py-2.5 rounded-xl text-xs font-black transition-all border border-transparent" id="btn-2022/23">22/23</button>
+                <button onclick="changeYear('2023/24')" class="year-btn px-5 py-2.5 rounded-xl text-xs font-black transition-all border border-transparent" id="btn-2023/24">23/24</button>
+                <button onclick="changeYear('2024/25')" class="year-btn px-5 py-2.5 rounded-xl text-xs font-black transition-all border border-transparent" id="btn-2024/25">24/25</button>
+                <button onclick="changeYear('2025/2026*')" class="year-btn px-5 py-2.5 rounded-xl text-xs font-black transition-all border border-transparent" id="btn-2025/2026*">25/26*</button>
+            </div>
+        </header>
+
+        <main class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Columna Izquierda: Ranking -->
+            <div class="lg:col-span-3 flex flex-col gap-6">
+                <div class="bg-gradient-to-br from-amber-600 to-amber-900 p-8 rounded-[2.5rem] shadow-2xl relative overflow-hidden group">
+                    <p class="text-amber-100 text-xs font-black uppercase mb-2 tracking-widest opacity-80">Producción Total</p>
+                    <div class="flex items-baseline gap-2">
+                        <h2 class="text-6xl font-black text-white" id="total-val">0</h2>
+                        <span class="text-amber-200 text-xl font-bold">M</span>
+                    </div>
+                    <p class="text-amber-100/50 text-[10px] font-bold mt-2 uppercase">Sacos de 60kg / Estimación Anual</p>
+                    <div class="absolute -right-8 -bottom-8 opacity-10 group-hover:scale-110 transition-transform duration-700">
+                        <svg class="w-40 h-40" fill="currentColor" viewBox="0 0 24 24"><path d="M2 21h20V3H2v18zM20 5v14H4V5h16z"/></svg>
+                    </div>
+                </div>
+
+                <div class="glass-card rounded-[2.5rem] p-8 flex flex-col min-h-[400px]">
+                    <div class="flex items-center justify-between mb-6">
+                        <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                            <span class="w-2 h-2 bg-amber-500 rounded-full"></span> Top Productores
+                        </h3>
+                    </div>
+                    <div id="ranking" class="space-y-3 flex-1">
+                        <!-- Inyectado por JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Centro: Mapa Interactivo -->
+            <div class="lg:col-span-6 flex flex-col gap-6">
+                <div class="glass-card rounded-[3rem] relative overflow-hidden p-2">
+                    <!-- Overlay de Detalles -->
+                    <div id="country-overlay" class="absolute top-10 left-10 bg-slate-900/95 backdrop-blur-3xl p-8 rounded-[2.5rem] border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.5)] max-w-xs">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="w-2 h-2 bg-amber-500 rounded-full animate-pulse"></span>
+                            <p class="text-amber-500 text-[10px] font-black uppercase tracking-[0.2em]">Ficha Técnica</p>
+                        </div>
+                        <h4 id="target-country-name" class="text-4xl font-black text-white leading-none mb-2"></h4>
+                        <p id="target-country-data" class="text-slate-400 text-sm mb-6 leading-relaxed"></p>
+                        <button onclick="resetZoom()" class="w-full bg-white/10 hover:bg-white/20 text-white text-[10px] py-4 rounded-2xl transition-all font-black uppercase tracking-widest border border-white/5">
+                            Restablecer Mapa
+                        </button>
+                    </div>
+
+                    <div class="map-wrapper">
+                        <div id="container"></div>
+                    </div>
+
+                    <!-- Leyenda -->
+                    <div class="absolute bottom-10 right-10 bg-black/40 backdrop-blur-xl p-4 rounded-2xl border border-white/5 flex flex-col gap-2">
+                        <p class="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Densidad de Producción</p>
+                        <div class="flex items-center gap-4">
+                            <div class="flex items-center gap-2"><div class="w-3 h-3 bg-[#fef3c7] rounded-full"></div><span class="text-[9px] text-slate-300 font-bold">1-10M</span></div>
+                            <div class="flex items-center gap-2"><div class="w-3 h-3 bg-[#d97706] rounded-full"></div><span class="text-[9px] text-slate-300 font-bold">11-40M</span></div>
+                            <div class="flex items-center gap-2"><div class="w-3 h-3 bg-[#451a03] rounded-full"></div><span class="text-[9px] text-slate-300 font-bold">+60M</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Derecha: Estadísticas -->
+            <div class="lg:col-span-3 flex flex-col gap-6">
+                <div class="glass-card p-8 rounded-[2.5rem] flex-1">
+                    <h3 class="text-xs font-black text-slate-400 uppercase mb-8 tracking-widest">Hábitos Globales</h3>
+                    <div class="space-y-12">
+                        <div>
+                            <p class="text-center text-[10px] font-black text-slate-500 uppercase mb-4">Momentos de Consumo</p>
+                            <div class="h-32"><canvas id="momentChart"></canvas></div>
+                        </div>
+                        <div>
+                            <p class="text-center text-[10px] font-black text-slate-500 uppercase mb-4">Tipos de Preparación</p>
+                            <div class="h-32"><canvas id="typeChart"></canvas></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-card p-6 rounded-[2.5rem] grid grid-cols-2 gap-4">
+                    <div class="bg-white/5 p-4 rounded-3xl">
+                        <p class="text-slate-500 text-[9px] font-black uppercase mb-1">Per Cápita</p>
+                        <p class="text-xl font-black">2.8 kg</p>
+                    </div>
+                    <div class="bg-white/5 p-4 rounded-3xl">
+                        <p class="text-slate-500 text-[9px] font-black uppercase mb-1">Alcance</p>
+                        <p class="text-xl font-black">88%</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <footer class="mt-12 mb-8 text-center">
+            <p class="text-slate-600 text-[10px] font-bold uppercase tracking-widest">Coffee Insight Hub v2.0 • Datos basados en estadísticas de producción mundial</p>
+        </footer>
+    </div>
+
+    <script>
+        const coffeeData = {
+            "2021/22": { total: 159.5, BR: 53.5, VNM: 29.5, COL: 11.7, IDN: 12.1, HND: 5.0 },
+            "2022/23": { total: 165.7, BR: 61.5, VNM: 28.5, COL: 10.6, IDN: 12.0, HND: 5.7 },
+            "2023/24": { total: 170.6, BR: 68.0, VNM: 27.0, COL: 12.8, IDN: 9.5, HND: 4.8 },
+            "2024/25": { total: 174.6, BR: 65.0, VNM: 27.0, COL: 14.7, IDN: 12.7, HND: 5.2 },
+            "2025/2026*": { total: 177.8, BR: 65.0, VNM: 28.2, COL: 14.0, IDN: 12.4, HND: 5.8 }
+        };
+
+        const countryNames = { BR: "Brasil", VNM: "Vietnam", COL: "Colombia", IDN: "Indonesia", HND: "Honduras" };
+        let currentYear = '2021/22';
+
+        function getColor(val) {
+            if (val >= 60) return '#451a03';
+            if (val >= 40) return '#92400e';
+            if (val >= 20) return '#d97706';
+            if (val >= 10) return '#f59e0b';
+            if (val > 0) return '#fef3c7';
+            return '#1e293b';
+        }
+
+        function resetZoom() {
+            const container = document.getElementById('container');
+            container.style.transform = "scale(1) translate(0, 0)";
+            document.getElementById('country-overlay').classList.remove('visible');
+        }
+
+        function zoomToCountry(geoId, production) {
+            const overlay = document.getElementById('country-overlay');
+            const nameSpan = document.getElementById('target-country-name');
+            const dataSpan = document.getElementById('target-country-data');
+            const container = document.getElementById('container');
+
+            nameSpan.innerText = countryNames[geoId] || geoId;
+            dataSpan.innerText = `${countryNames[geoId]} es un pilar fundamental con una producción de ${production} millones de sacos en este periodo.`;
+            overlay.classList.add('visible');
+
+            let scale = 3.5;
+            let tx = 0, ty = 0;
+
+            const offsets = {
+                'COL': { x: 28, y: -5 },
+                'BR': { x: 25, y: -25 },
+                'VNM': { x: -35, y: -10 },
+                'IDN': { x: -42, y: -22 },
+                'HND': { x: 32, y: 2 }
+            };
+
+            if (offsets[geoId]) {
+                tx = offsets[geoId].x;
+                ty = offsets[geoId].y;
+            }
+
+            container.style.transform = `scale(${scale}) translate(${tx}%, ${ty}%)`;
+        }
+
+        function changeYear(year) {
+            currentYear = year;
+            renderMap(year);
+        }
+
+        function renderMap(year) {
+            const mapContainer = document.getElementById('container');
+            mapContainer.innerHTML = '';
+            
+            document.querySelectorAll('.year-btn').forEach(b => b.classList.remove('active-year'));
+            const btn = document.getElementById(`btn-${year}`);
+            if(btn) btn.classList.add('active-year');
+            
+            const current = coffeeData[year];
+            document.getElementById('total-val').innerText = current.total;
+
+            const dataset = {};
+            const countryCodes = ['BR', 'VNM', 'COL', 'IDN', 'HND'];
+            countryCodes.forEach(code => {
+                const color = getColor(current[code]);
+                dataset[code] = { 
+                    fillColor: color, 
+                    production: current[code],
+                    highlightFillColor: color
+                };
+            });
+
+            const rankDiv = document.getElementById('ranking');
+            rankDiv.innerHTML = '';
+            [...countryCodes].sort((a,b) => current[b] - current[a]).forEach((code, index) => {
+                rankDiv.innerHTML += `
+                    <div onclick="zoomToCountry('${code}', ${current[code]})" 
+                         class="ranking-item flex items-center gap-4 p-4 bg-white/5 rounded-2xl cursor-pointer border border-transparent hover:border-white/10 group">
+                        <div class="w-10 h-10 rounded-xl bg-slate-900 flex items-center justify-center text-xs font-black text-slate-500 group-hover:bg-amber-600 group-hover:text-white transition-all">
+                            ${index + 1}
+                        </div>
+                        <div class="flex-1">
+                            <div class="text-[11px] font-black text-white uppercase tracking-wider">${countryNames[code]}</div>
+                            <div class="text-[10px] font-bold text-amber-500/80">${current[code]}M Sacos</div>
+                        </div>
+                        <div class="w-1.5 h-6 rounded-full" style="background: ${dataset[code].fillColor}"></div>
+                    </div>`;
+            });
+
+            new Datamap({
+                element: mapContainer,
+                projection: 'mercator',
+                fills: { defaultFill: '#0f172a' },
+                data: dataset,
+                geographyConfig: {
+                    borderWidth: 0.5, 
+                    borderColor: '#1e293b',
+                    highlightFillColor: function(data) { return data.fillColor || '#0f172a'; },
+                    highlightBorderColor: '#fbbf24',
+                    highlightBorderWidth: 2,
+                    popupTemplate: (geo, data) => `<div class="hoverinfo" style="color:#fff; background:#020617; border:1px solid #334155; padding:12px; border-radius:12px; font-size:11px; font-weight:900; box-shadow: 0 10px 30px rgba(0,0,0,0.5);"><strong>${geo.properties.name.toUpperCase()}</strong><br>PRODUCCIÓN: ${data ? data.production : 0}M</div>`
+                },
+                done: function(datamap) {
+                    datamap.svg.selectAll('.datamaps-subunit').on('click', function(geography) {
+                        const data = dataset[geography.id];
+                        if (data) zoomToCountry(geography.id, data.production);
+                        else resetZoom();
+                    });
+                }
+            });
+        }
+
+        function initCharts() {
+            const config = { 
+                cutout: '80%',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom', labels: { color: '#94a3b8', boxWidth: 6, padding: 15, font: { size: 9, weight: '900' } } } }
+            };
+
+            new Chart(document.getElementById('momentChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Mañana', 'Tarde', 'Noche'],
+                    datasets: [{ data: [60, 25, 15], backgroundColor: ['#d97706', '#92400e', '#451a03'], borderWidth: 0 }]
+                },
+                options: config
+            });
+
+            new Chart(document.getElementById('typeChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Tinto', 'Leche', 'Otros'],
+                    datasets: [{ data: [50, 35, 15], backgroundColor: ['#b45309', '#d97706', '#f59e0b'], borderWidth: 0 }]
+                },
+                options: config
+            });
+        }
+
+        window.onload = () => {
+            renderMap('2021/22');
+            initCharts();
+        };
+    </script>
+</body>
+</html>
